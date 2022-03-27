@@ -1,2 +1,16 @@
-
+# 빌드 산출물은 저장소가 아니라 Releases로.
 *.pyc
+__pycache__/
+*.exe
+*.zip
+*.dll
+*.spec
+*.lprof
+build/
+dist/
+
+# 저작권 있는 원본 자산(SMD 등)은 로컬에만 둔다.
+assets/private/
+
+# 실행 결과물. 대표 스크린샷만 docs/shots/에 골라서 커밋한다.
+out/
