@@ -6,7 +6,17 @@
 **파이썬 고성능 엔진.** 파이썬은 지휘만 하고, 계산은 numpy/numba 배열이, 그리기는 GPU가 한다.
 
 ## 지금 하는 것
-- **다음 한 걸음:** v0.0 — `camera_moves/22_55_dropmissile`의 918줄 단일 파일을 모듈로 쪼개서 GLFW + PyOpenGL로 옮긴다. 동작이 같으면 끝.
+- **v0.0 완료 (2022-04-02):** 미사일 데모 918줄 → `katsu/` 7개 모듈 + `demos/missile.py` 99줄.
+- **다음 한 걸음:** SMD 캐릭터 애니메이션 1동작.
+
+![v0.0](docs/shots/v0.0_missile.png)
+
+## 실행
+```
+pip install glfw PyOpenGL numpy numba pillow
+python demos/missile.py            # 창
+xvfb-run -a python demos/missile.py --hidden --auto --frames 150 --shot out/a.png   # 헤드리스
+```
 
 ## 마일스톤 (완료 기준은 숫자로)
 | 버전 | 완료 기준 |
