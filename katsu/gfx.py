@@ -67,7 +67,7 @@ class Mesh:
 
     STRIDE = 8 * 4
 
-    def __init__(self, vertices, indices):
+    def __init__(self, vertices, indices, dynamic=False):
         vertices = np.ascontiguousarray(vertices, np.float32)
         indices = np.ascontiguousarray(indices, np.uint32)
         self.count = indices.size
@@ -75,7 +75,8 @@ class Mesh:
         gl.glBindVertexArray(self.vao)
         self.vbo = gl.glGenBuffers(1)
         gl.glBindBuffer(gl.GL_ARRAY_BUFFER, self.vbo)
-        gl.glBufferData(gl.GL_ARRAY_BUFFER, vertices.nbytes, vertices, gl.GL_STATIC_DRAW)
+        gl.glBufferData(gl.GL_ARRAY_BUFFER, vertices.nbytes, vertices,
+                        gl.GL_DYNAMIC_DRAW if dynamic else gl.GL_STATIC_DRAW)
         self.ebo = gl.glGenBuffers(1)
         gl.glBindBuffer(gl.GL_ELEMENT_ARRAY_BUFFER, self.ebo)
         gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, gl.GL_STATIC_DRAW)
@@ -84,13 +85,19 @@ class Mesh:
             gl.glVertexAttribPointer(loc, size, gl.GL_FLOAT, gl.GL_FALSE, self.STRIDE, ctypes.c_void_p(off))
         gl.glBindVertexArray(0)
 
+    def update(self, vertices):
+        """CPU 스키닝처럼 매 프레임 정점이 바뀔 때. 크기는 같아야 한다."""
+        vertices = np.ascontiguousarray(vertices, np.float32)
+        gl.glBindBuffer(gl.GL_ARRAY_BUFFER, self.vbo)
+        gl.glBufferSubData(gl.GL_ARRAY_BUFFER, 0, vertices.nbytes, vertices)
+
     def draw(self):
         gl.glBindVertexArray(self.vao)
         gl.glDrawElements(gl.GL_TRIANGLES, self.count, gl.GL_UNSIGNED_INT, None)
 
 
 class Texture:
-    def __init__(self, image):
+    def __init__(self, image, nearest=False):
         if isinstance(image, str):
             image = Image.open(image)
         # OBJ의 UV는 왼쪽 아래가 원점. PIL은 왼쪽 위. pyglet이 몰래 해 주던 뒤집기를 직접 한다.
@@ -101,8 +108,12 @@ class Texture:
         gl.glTexImage2D(gl.GL_TEXTURE_2D, 0, gl.GL_RGBA8, img.width, img.height, 0,
                         gl.GL_RGBA, gl.GL_UNSIGNED_BYTE, img.tobytes())
         gl.glGenerateMipmap(gl.GL_TEXTURE_2D)
-        gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_LINEAR_MIPMAP_LINEAR)
-        gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_LINEAR)
+        if nearest:  # 팔레트 텍스처: 칸 경계가 번지지 않게
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_NEAREST)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_NEAREST)
+        else:
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MIN_FILTER, gl.GL_LINEAR_MIPMAP_LINEAR)
+            gl.glTexParameteri(gl.GL_TEXTURE_2D, gl.GL_TEXTURE_MAG_FILTER, gl.GL_LINEAR)
 
     def bind(self, unit):
         gl.glActiveTexture(gl.GL_TEXTURE0 + unit)
