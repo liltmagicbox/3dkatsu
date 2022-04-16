@@ -12,8 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numba as nb  # noqa: E402
 import numpy as np  # noqa: E402
 
-from katsu import systems  # noqa: E402
-from katsu.world import Entity, World  # noqa: E402
+from katsu.mathx import mrotx, mscale, mtrans, vec3  # noqa: E402
 
 DT = 1 / 60
 
@@ -29,20 +28,32 @@ def bench(fn, repeat=5):
 
 
 # ---------------------------------------------------------------- 1. v0.0 방식: 객체 리스트
+# (v0.0의 katsu.world.Entity / systems.physics / model_matrix 를 그대로 옮겨 둔 것.
+#  엔진이 배열로 바뀐 뒤에도 이 비교는 다시 돌릴 수 있어야 한다.)
+class Entity:
+    __slots__ = ("pos", "vel", "gravity", "rotx", "rollspeed", "scale")
+
+    def __init__(self, pos, vel):
+        self.pos, self.vel = vec3(*pos), vec3(*vel)
+        self.gravity, self.rotx, self.rollspeed, self.scale = True, 0.0, 30.0, 1.0
+
+
+UP = vec3(0, 1, 0)
+
+
 def make_objects(n):
-    w = World()
     s = make_soa(n)  # 같은 초기값
-    for i in range(n):
-        e = w.spawn(Entity("shell", pos=s["pos"][i]))
-        e.vel = s["vel"][i].copy()
-        e.gravity = True
-        e.rollspeed = 30.0
-    return w
+    return [Entity(s["pos"][i], s["vel"][i]) for i in range(n)]
 
 
-def frame_objects(w):
-    systems.physics(w, DT)
-    return [systems.model_matrix(e) for e in w.entities]
+def frame_objects(entities):
+    g = UP * 9.8
+    for e in entities:
+        if e.gravity:
+            e.vel = e.vel - g * DT
+        e.pos = e.pos + e.vel * DT
+        e.rotx += e.rollspeed * DT
+    return [mtrans(*e.pos) @ mrotx(e.rotx) @ mscale(e.scale) for e in entities]
 
 
 # ---------------------------------------------------------------- 2. 배열(SoA) + numpy
