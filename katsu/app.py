@@ -25,6 +25,7 @@ def parse_args(argv=None):
     p.add_argument("--hidden", action="store_true", help="창을 띄우지 않음(Xvfb 등)")
     p.add_argument("--auto", action="store_true", help="데모의 자동 입력 대본 사용")
     p.add_argument("--size", default="960x540")
+    p.add_argument("--glstats", action="store_true", help="프레임당 GL 호출 수/시간 측정")
     args, _ = p.parse_known_args(argv)
     return args
 
@@ -57,6 +58,11 @@ class App:
         gl.glEnable(gl.GL_MULTISAMPLE)
         self.frame = 0
         self.time = 0.0
+        self.stats = []          # (gl 호출 수, gl ms, render ms, update ms) 프레임별
+        if self.args.glstats:
+            from . import glstats
+            glstats.enable()
+            glstats.take()
 
     @property
     def size(self):
@@ -77,13 +83,20 @@ class App:
                 prev = now
                 steps = int(acc / self.DT)
                 acc -= steps * self.DT
+            t0 = time.perf_counter()
             for _ in range(steps):
                 update(self.DT)
                 self.time += self.DT
                 self.input.end_step()
+            t1 = time.perf_counter()
             w, h = self.size
             gl.glViewport(0, 0, w, h)
             render()
+            t2 = time.perf_counter()
+            if self.args.glstats:
+                from . import glstats
+                calls, ms, top = glstats.take()
+                self.stats.append((calls, ms, (t2 - t1) * 1000, (t1 - t0) * 1000, top))
             self.frame += 1
             if self.args.shot_every and self.frame % self.args.shot_every == 0:
                 os.makedirs("out", exist_ok=True)
@@ -95,6 +108,23 @@ class App:
                     os.makedirs(d, exist_ok=True)
                 gfx.screenshot(self.args.shot, w, h)
             glfw.swap_buffers(self.win)
+            if self.args.glstats:
+                from . import glstats
+                glstats.take()   # swap/screenshot은 프레임 측정에서 뺀다
             if last:
                 break
         glfw.terminate()
+        if self.args.glstats and self.stats:
+            self.report()
+
+    def report(self, last=10):
+        """마지막 N프레임의 중앙값(장면이 가장 무거운 구간)."""
+        rows = self.stats[-last:]
+        med = lambda xs: sorted(xs)[len(xs) // 2]  # noqa: E731
+        calls = med([r[0] for r in rows])
+        gl_ms = med([r[1] for r in rows])
+        rend = med([r[2] for r in rows])
+        upd = med([r[3] for r in rows])
+        print("[glstats] frames=%d  GL calls/frame=%d  GL CPU ms=%.2f  render CPU ms=%.2f  update ms=%.2f"
+              % (len(rows), calls, gl_ms, rend, upd))
+        print("[glstats] top:", ", ".join("%s×%d" % t for t in rows[-1][4]))
