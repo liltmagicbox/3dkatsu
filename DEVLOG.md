@@ -66,3 +66,16 @@
 - **막힌 것:** 없음. 범인이 이름으로 나왔다. 객체마다 세 번씩 부른다.
 - **다음 한 걸음:** 인스턴싱. 메쉬 종류마다 draw 1번. 모델 행렬은 버퍼 하나로.
 - **읽은 것:** GDC 2014 "Approaching Zero Driver Overhead in OpenGL"(Everitt, McDonald, Foley, Sellers) 슬라이드. 결론은 "호출을 빠르게 하지 말고, 호출을 없애라". 파이썬에서는 이 말이 두 배로 맞다. 호출 한 번의 비용에 PyOpenGL의 인자 변환까지 붙으니까.
+
+## 2022-04-24 (일)
+- **한 것:** `katsu/render.py` InstancedRenderer. 행렬은 numba가 메쉬 순서로 정렬해서 한 배열에 바로 써 넣고(`model_trs_gather`), 버퍼 하나에 올린 뒤 메쉬마다 `glDrawElementsInstancedBaseInstance` 1번. 렌더러를 systems.py에서 빼서 render.py로 옮겼다. systems는 world만 바꾸고, render는 world를 읽기만 한다.
+- **측정 (펭귄 1만 마리):**
+
+  | | GL 호출/프레임 | GL ms (draw 제외) | draw 안 ms* |
+  |---|---|---|---|
+  | 개체마다 draw | 30,061 | 89.5 | 578.9 |
+  | 인스턴싱 | 40 | 0.47 | 485.6 |
+
+  \* llvmpipe(CPU 렌더러)가 정점을 직접 처리하는 시간. 실제 GPU에서는 대부분 비동기다. 그래서 glstats에서 draw 안의 시간을 따로 떼어 보기로 했다.
+- **막힌 것:** 행 우선 행렬을 vec4 네 개로 올리면 GLSL에서는 전치가 된다. `transpose(mat4(r0..r3))`.
+- **다음 한 걸음:** 매 프레임 glBufferData(orphaning)도 없앤다. 지속 매핑 버퍼에 numba가 직접 쓰게.

@@ -95,8 +95,8 @@ class App:
             t2 = time.perf_counter()
             if self.args.glstats:
                 from . import glstats
-                calls, ms, top = glstats.take()
-                self.stats.append((calls, ms, (t2 - t1) * 1000, (t1 - t0) * 1000, top))
+                calls, ms, draw_ms, top = glstats.take()
+                self.stats.append((calls, ms, (t2 - t1) * 1000, (t1 - t0) * 1000, top, draw_ms))
             self.frame += 1
             if self.args.shot_every and self.frame % self.args.shot_every == 0:
                 os.makedirs("out", exist_ok=True)
@@ -125,6 +125,8 @@ class App:
         gl_ms = med([r[1] for r in rows])
         rend = med([r[2] for r in rows])
         upd = med([r[3] for r in rows])
-        print("[glstats] frames=%d  GL calls/frame=%d  GL CPU ms=%.2f  render CPU ms=%.2f  update ms=%.2f"
-              % (len(rows), calls, gl_ms, rend, upd))
+        draw = med([r[5] for r in rows])
+        self.summary = dict(calls=calls, gl_ms=gl_ms, draw_ms=draw, render_ms=rend, update_ms=upd)
+        print("[glstats] frames=%d  GL calls/frame=%d  GL ms(draw 제외)=%.2f  draw 안 ms=%.2f  "
+              "render CPU ms=%.2f  update ms=%.2f" % (len(rows), calls, gl_ms, draw, rend, upd))
         print("[glstats] top:", ", ".join("%s×%d" % t for t in rows[-1][4]))

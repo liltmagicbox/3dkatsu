@@ -15,17 +15,22 @@ from OpenGL import GL as _gl
 _on = False
 _calls = Counter()
 _time = [0.0]
+_draw = [0.0]   # glDraw*/glMultiDraw* 안에서 쓴 시간. CPU 렌더러(llvmpipe)는 여기서 정점을 직접 처리한다
 
 
 def _wrap(name, fn):
     perf = time.perf_counter
+    is_draw = name.startswith(("glDraw", "glMultiDraw", "glDispatch"))
 
     def wrapper(*a, **k):
         t = perf()
         try:
             return fn(*a, **k)
         finally:
-            _time[0] += perf() - t
+            dt = perf() - t
+            _time[0] += dt
+            if is_draw:
+                _draw[0] += dt
             _calls[name] += 1
     wrapper.__name__ = name
     wrapper.__wrapped__ = fn
@@ -43,10 +48,15 @@ def enable():
 
 
 def take():
-    """(이번 구간의 호출 수, GL 안에서 쓴 ms, 가장 많이 부른 함수 5개) 그리고 초기화."""
+    """(호출 수, draw 제외 GL ms, draw 안의 ms, 가장 많이 부른 함수 5개) 그리고 초기화.
+
+    'draw 제외 GL ms'가 호출 오버헤드(PyOpenGL + 드라이버 상태 변경)에 가깝다.
+    'draw 안의 ms'는 실제 GPU에서는 대부분 비동기라 거의 0이고, llvmpipe에서는 정점 처리 시간이다.
+    """
     n = sum(_calls.values())
-    ms = _time[0] * 1000
+    draw_ms = _draw[0] * 1000
+    other_ms = _time[0] * 1000 - draw_ms
     top = _calls.most_common(5)
     _calls.clear()
-    _time[0] = 0.0
-    return n, ms, top
+    _time[0] = _draw[0] = 0.0
+    return n, other_ms, draw_ms, top

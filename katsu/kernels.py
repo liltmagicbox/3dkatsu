@@ -74,3 +74,26 @@ def quat_from_euler_deg(rx, ry, rz):
         cz * sy * cx + sz * cy * sx,
         sz * cy * cx - cz * sy * sx,
     ), np.float32)
+
+
+@nb.njit(parallel=True, **JIT)
+def model_trs_gather(m, order, pos, quat, scale, out):
+    """out[k] = TRS(order[k]). 그리는 순서(메쉬별 연속)대로 행렬을 바로 써 넣는다."""
+    for k in nb.prange(m):
+        i = order[k]
+        w, x, y, z = quat[i, 0], quat[i, 1], quat[i, 2], quat[i, 3]
+        s = scale[i]
+        o = out[k]
+        o[0, 0] = (1 - 2 * (y * y + z * z)) * s
+        o[0, 1] = (2 * (x * y - w * z)) * s
+        o[0, 2] = (2 * (x * z + w * y)) * s
+        o[0, 3] = pos[i, 0]
+        o[1, 0] = (2 * (x * y + w * z)) * s
+        o[1, 1] = (1 - 2 * (x * x + z * z)) * s
+        o[1, 2] = (2 * (y * z - w * x)) * s
+        o[1, 3] = pos[i, 1]
+        o[2, 0] = (2 * (x * z - w * y)) * s
+        o[2, 1] = (2 * (y * z + w * x)) * s
+        o[2, 2] = (1 - 2 * (x * x + y * y)) * s
+        o[2, 3] = pos[i, 2]
+        o[3, 0], o[3, 1], o[3, 2], o[3, 3] = 0.0, 0.0, 0.0, 1.0

@@ -13,6 +13,7 @@ from katsu import systems as S  # noqa: E402
 from katsu.app import App  # noqa: E402
 from katsu.assets import Library  # noqa: E402
 from katsu.gfx import Program  # noqa: E402
+from katsu.render import INSTANCED_VS, InstancedRenderer  # noqa: E402
 from katsu.world import Camera, World  # noqa: E402
 
 RES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -44,7 +45,7 @@ def main():
     bomb_mesh, bomb_tex = lib.mesh("warhawk/s-13_warhawk.obj")
     onpa = lib.texture("../onpa.png")
     CAR, CAR2, PLANE, SHELL, BOMB = range(5)
-    renderer = S.Renderer(Program(VS, FS), {
+    renderer = InstancedRenderer(Program(INSTANCED_VS, FS), {
         CAR: (car_mesh, (car_tex, onpa)),
         CAR2: (car_mesh, (car_tex, car_tex)),
         PLANE: (plane_mesh, (plane_tex, plane_tex)),
