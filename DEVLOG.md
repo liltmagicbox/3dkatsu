@@ -79,3 +79,10 @@
   \* llvmpipe(CPU 렌더러)가 정점을 직접 처리하는 시간. 실제 GPU에서는 대부분 비동기다. 그래서 glstats에서 draw 안의 시간을 따로 떼어 보기로 했다.
 - **막힌 것:** 행 우선 행렬을 vec4 네 개로 올리면 GLSL에서는 전치가 된다. `transpose(mat4(r0..r3))`.
 - **다음 한 걸음:** 매 프레임 glBufferData(orphaning)도 없앤다. 지속 매핑 버퍼에 numba가 직접 쓰게.
+
+## 2022-04-30 (토)
+- **한 것:** `katsu/gpu.py` PersistentRing. `glBufferStorage` + `GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT`로 한 번 매핑해 두고, 그 주소를 `np.ctypeslib.as_array`로 감싼다. numba가 이 배열에 행렬을 직접 쓴다. 3구간을 돌려 쓰고, 구간마다 fence를 꽂는다. 셰이더는 SSBO(`row_major`)에서 `gl_BaseInstanceARB + gl_InstanceID`로 자기 행렬을 꺼낸다.
+- **PyOpenGL 설정:** `katsu/__init__.py`에서 OpenGL.GL보다 먼저 `ERROR_CHECKING=False`, `ERROR_ON_COPY=True`. 켠 첫날 바로 하나 잡혔다: `glDeleteBuffers(1, [buf])`, 파이썬 리스트를 넘기면 몰래 복사한다. numpy 배열로 바꿨다.
+- **측정 (펭귄 1만 마리):** GL 호출 42회, GL ms(draw 제외) 0.36. glBufferData가 사라졌다.
+- **다음 한 걸음:** 메쉬 종류가 늘어도 draw 1번. `glMultiDrawElementsIndirect`.
+- **읽은 것:** AZDO 슬라이드 다시. 지속 매핑 + fence + 3중 버퍼가 한 세트. 하나라도 빠지면 GPU가 읽는 중에 덮어쓰거나, CPU가 멈춰 기다린다.

@@ -86,3 +86,63 @@ class InstancedRenderer:
             gl.glDrawElementsInstancedBaseInstance(gl.GL_TRIANGLES, mesh.count, gl.GL_UNSIGNED_INT,
                                                    None, int(count), int(start))
             self.draws += 1
+
+
+SSBO_VS = """#version 450 core
+#extension GL_ARB_shader_draw_parameters : require
+layout (location = 0) in vec3 pos;
+layout (location = 1) in vec2 uv;
+layout (location = 2) in vec3 nrm;
+layout (std430, binding = 0, row_major) readonly buffer Instances { mat4 model[]; };
+uniform mat4 View, Projection;
+out vec2 uvcord;
+void main() {
+    mat4 Model = model[gl_BaseInstanceARB + gl_InstanceID];
+    gl_Position = Projection * View * Model * vec4(pos, 1);
+    uvcord = uv;
+}"""
+
+
+class PersistentRenderer(InstancedRenderer):
+    """v0.1 단계 2: 행렬을 지속 매핑 버퍼(SSBO)에 numba가 직접 쓴다. glBufferData가 없다."""
+
+    def __init__(self, prog, meshes, clear=(0.0, 0.24, 0.5, 1.0), capacity=1024):
+        from .gpu import PersistentRing
+        self.prog = prog
+        self.meshes = meshes
+        self.clear = clear
+        self.ring = PersistentRing(capacity * 64)
+        self.draws = 0
+
+    def render(self, world, aspect):
+        b = world.bodies
+        ring = self.ring
+        ring.ensure(b.n * 64)
+        ring.begin()
+        order = np.argsort(b.mesh, kind="stable").astype(np.int64)
+        models = ring.view(np.float32, (len(order), 4, 4))
+        K.model_trs_gather(len(order), order, b.raw("pos"), b.raw("quat"), b.raw("scale"), models)
+        ids, starts, counts = np.unique(b.mesh[order], return_index=True, return_counts=True)
+
+        gl.glClearColor(*self.clear)
+        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+        cam = world.camera
+        prog = self.prog
+        prog.use()
+        prog.mat4("Projection", mperspective(cam.fov, aspect, cam.near, cam.far))
+        prog.mat4("View", mlookat(cam.pos, cam.pos + cam.front, cam.up))
+        prog.int("tex0", 0)
+        prog.int("tex1", 1)
+        ring.bind_ssbo(0, models.nbytes)
+        self.draws = 0
+        for mid, start, count in zip(ids, starts, counts):
+            if mid not in self.meshes:
+                continue
+            mesh, texs = self.meshes[mid]
+            for unit, t in enumerate(texs):
+                t.bind(unit)
+            gl.glBindVertexArray(mesh.vao)
+            gl.glDrawElementsInstancedBaseInstance(gl.GL_TRIANGLES, mesh.count, gl.GL_UNSIGNED_INT,
+                                                   None, int(count), int(start))
+            self.draws += 1
+        ring.end()
