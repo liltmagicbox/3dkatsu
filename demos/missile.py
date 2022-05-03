@@ -11,47 +11,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from katsu import systems as S  # noqa: E402
 from katsu.app import App  # noqa: E402
-from katsu.assets import Library  # noqa: E402
 from katsu.gfx import Program  # noqa: E402
-from katsu.render import SSBO_VS, PersistentRenderer  # noqa: E402
+from katsu.render import MDI_FS, MDI_VS, GeometryAtlas, MDIRenderer, TextureArray  # noqa: E402
 from katsu.world import Camera, World  # noqa: E402
 
 RES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "camera_moves", "22_55_dropmissile", "resources")
 
-VS = """#version 330 core
-layout (location = 0) in vec3 pos;
-layout (location = 1) in vec2 uv;
-out vec2 uvcord;
-uniform mat4 Model, View, Projection;
-void main() { gl_Position = Projection * View * Model * vec4(pos, 1); uvcord = uv; }
-"""
-FS = """#version 330 core
-in vec2 uvcord;
-out vec4 outcolor;
-uniform sampler2D tex0, tex1;
-void main() { outcolor = mix(texture(tex0, uvcord), texture(tex1, uvcord), 0.4); }
-"""
-
-
 def main():
     app = App("katsu missile")
-    lib = Library(RES)
     world = World()
 
-    car_mesh, car_tex = lib.mesh("obj4ue4/obj_ue4_zupyfo_x1.obj")
-    plane_mesh, plane_tex = lib.mesh("plane/plane.obj")
-    shell_mesh, shell_tex = lib.mesh("peng/peng.obj")
-    bomb_mesh, bomb_tex = lib.mesh("warhawk/s-13_warhawk.obj")
-    onpa = lib.texture("../onpa.png")
+    from katsu.assets import load_obj
+    names = ["obj4ue4/obj_ue4_zupyfo_x1.obj", "plane/plane.obj", "peng/peng.obj", "warhawk/s-13_warhawk.obj"]
+    objs = [load_obj(os.path.join(RES, n)) for n in names]
     CAR, CAR2, PLANE, SHELL, BOMB = range(5)
-    renderer = PersistentRenderer(Program(SSBO_VS, FS), {
-        CAR: (car_mesh, (car_tex, onpa)),
-        CAR2: (car_mesh, (car_tex, car_tex)),
-        PLANE: (plane_mesh, (plane_tex, plane_tex)),
-        SHELL: (shell_mesh, (shell_tex, shell_tex)),
-        BOMB: (bomb_mesh, (bomb_tex, bomb_tex)),
-    })
+    parts = [objs[0][:2], objs[0][:2], objs[1][:2], objs[2][:2], objs[3][:2]]   # CAR2는 같은 형상
+    images = [o[2] for o in objs] + [os.path.join(RES, "..", "onpa.png")]       # 층 0..3, onpa=4
+    renderer = MDIRenderer(Program(MDI_VS, MDI_FS), GeometryAtlas(parts), TextureArray(images),
+                           {CAR: (0, 4), CAR2: (0, 0), PLANE: (1, 1), SHELL: (2, 2), BOMB: (3, 3)})
 
     world.spawn(name="car", mesh=CAR)
     world.spawn(name="car2", pos=(0, 0, -2), mesh=CAR2, gravity=True)

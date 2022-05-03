@@ -86,3 +86,9 @@
 - **측정 (펭귄 1만 마리):** GL 호출 42회, GL ms(draw 제외) 0.36. glBufferData가 사라졌다.
 - **다음 한 걸음:** 메쉬 종류가 늘어도 draw 1번. `glMultiDrawElementsIndirect`.
 - **읽은 것:** AZDO 슬라이드 다시. 지속 매핑 + fence + 3중 버퍼가 한 세트. 하나라도 빠지면 GPU가 읽는 중에 덮어쓰거나, CPU가 멈춰 기다린다.
+
+## 2022-05-03 (화)
+- **한 것:** MDI. 메쉬 다섯 종류를 VBO/EBO 하나에 이어 붙이고(GeometryAtlas), 텍스처는 2D 배열 텍스처 한 장에 층으로 쌓았다(TextureArray). 링 버퍼 한 구간에 [행렬][draw 정보][명령]을 numpy/numba가 직접 쓰고 `glMultiDrawElementsIndirect` 1번. 셰이더는 `gl_DrawIDARB`로 자기 층을 찾는다.
+- **막힌 것:** bindless texture를 쓰려다 노트북(인텔)에 없어서 이틀 기한을 채우고 접었다. 텍스처 배열이면 바인드 1번으로 충분하다. 대신 모든 텍스처가 256×256으로 줄어든다. 지금은 괜찮다.
+- **측정 (펭귄 1만 마리):** GL 호출 16회/프레임, draw 1회, GL ms(draw 제외) 0.30. render CPU에서 draw 안을 빼면 약 1ms(정렬 + numba 행렬 + 명령 작성 포함).
+- **다음 한 걸음:** v0.1 완료 기준 그대로: 큐브 10만 개가 각자 회전.
