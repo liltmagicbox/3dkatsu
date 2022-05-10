@@ -15,6 +15,7 @@ from OpenGL import GL as gl
 
 from . import gfx
 from .input import Input
+from .profiler import Profiler
 
 
 def parse_args(argv=None):
@@ -26,6 +27,7 @@ def parse_args(argv=None):
     p.add_argument("--auto", action="store_true", help="데모의 자동 입력 대본 사용")
     p.add_argument("--size", default="960x540")
     p.add_argument("--glstats", action="store_true", help="프레임당 GL 호출 수/시간 측정")
+    p.add_argument("--profile", action="store_true", help="끝날 때 구간별 ms 표 출력")
     args, _ = p.parse_known_args(argv)
     return args
 
@@ -59,6 +61,7 @@ class App:
         self.frame = 0
         self.time = 0.0
         self.stats = []          # (gl 호출 수, gl ms, render ms, update ms) 프레임별
+        self.prof = Profiler()
         if self.args.glstats:
             from . import glstats
             glstats.enable()
@@ -93,6 +96,9 @@ class App:
             gl.glViewport(0, 0, w, h)
             render()
             t2 = time.perf_counter()
+            if steps:
+                self.prof.add("update (합계)", (t1 - t0) * 1000)
+            self.prof.add("render (합계)", (t2 - t1) * 1000)
             if self.args.glstats:
                 from . import glstats
                 calls, ms, draw_ms, top = glstats.take()
@@ -116,6 +122,8 @@ class App:
         glfw.terminate()
         if self.args.glstats and self.stats:
             self.report()
+        if self.args.profile:
+            print(self.prof.table())
 
     def report(self, last=10):
         """마지막 N프레임의 중앙값(장면이 가장 무거운 구간)."""

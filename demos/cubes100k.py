@@ -19,6 +19,7 @@ from katsu import kernels as K  # noqa: E402
 from katsu.app import App  # noqa: E402
 from katsu.gfx import Program  # noqa: E402
 from katsu.mathx import normalize  # noqa: E402
+from katsu.profiler import run_systems  # noqa: E402
 from katsu.render import GeometryAtlas, MDIRenderer  # noqa: E402
 from katsu.world import World  # noqa: E402
 
@@ -89,9 +90,14 @@ def main():
     cam.far = 600.0
     t_prep, t_wait = [], []
 
-    def update(dt):
+    def spin(dt):
         b = world.bodies
         K.spin(b.n, b.raw("quat"), b.raw("angvel"), dt)
+
+    SYSTEMS = [("spin", spin)]
+
+    def update(dt):
+        run_systems(app.prof, SYSTEMS, dt)
 
     def render():
         w, h = app.size
@@ -99,10 +105,12 @@ def main():
         cam.pos[:] = (190 * np.cos(ang), 95, 190 * np.sin(ang))
         cam.front = normalize(-cam.pos + np.array((0, -10, 0), np.float32))
         t = time.perf_counter()
-        renderer.prepare(world)
+        with app.prof("prepare"):
+            renderer.prepare(world, app.prof)
         t_prep.append((time.perf_counter() - t) * 1000)
         t_wait.append(renderer.wait_ms)
-        renderer.draw(cam, w / h)
+        with app.prof("draw (GL 호출)"):
+            renderer.draw(cam, w / h)
 
     t0 = time.perf_counter()
     app.run(update, render)

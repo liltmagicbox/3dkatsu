@@ -246,19 +246,23 @@ class MDIRenderer:
     def _bytes(self, n):
         return n * 64 + 256 + self.k * 16 + 256 + self.k * 20
 
-    def prepare(self, world):
+    def prepare(self, world, prof=None):
         """CPU 쪽 일: 정렬, 행렬, 명령. 링 구간에 직접 쓴다."""
+        prof = prof or _NoProf()
         b = world.bodies
         ring = self.ring
         ring.ensure(self._bytes(b.n))
-        ring.begin()
+        with prof("  fence 대기"):
+            ring.begin()
         self.wait_ms = ring.wait_ms
-        order = np.argsort(b.mesh, kind="stable").astype(np.int64)
+        with prof("  메쉬별 정렬"):
+            order = np.argsort(b.mesh, kind="stable").astype(np.int64)
+            counts = np.bincount(b.mesh, minlength=self.k)[:self.k].astype(np.uint32)
+            starts = np.concatenate([[0], np.cumsum(counts)[:-1]]).astype(np.uint32)
         n = len(order)
         models = ring.view(np.float32, (n, 4, 4))
-        K.model_trs_gather(n, order, b.raw("pos"), b.raw("quat"), b.raw("scale"), models)
-        counts = np.bincount(b.mesh, minlength=self.k)[:self.k].astype(np.uint32)
-        starts = np.concatenate([[0], np.cumsum(counts)[:-1]]).astype(np.uint32)
+        with prof("  모델 행렬(numba)"):
+            K.model_trs_gather(n, order, b.raw("pos"), b.raw("quat"), b.raw("scale"), models)
 
         self.off_info = _align(n * 64, 256)
         self.off_cmd = _align(self.off_info + self.k * 16, 256)
@@ -297,3 +301,14 @@ class MDIRenderer:
 
 def _align(n, a):
     return (n + a - 1) // a * a
+
+
+class _NoProf:
+    def __call__(self, name):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
