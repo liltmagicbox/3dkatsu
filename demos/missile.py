@@ -18,8 +18,17 @@ from katsu.world import Camera, World  # noqa: E402
 RES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                    "camera_moves", "22_55_dropmissile", "resources")
 
+KEYMAP = {   # 키를 아는 곳은 여기 한 곳
+    "cam_forward": ["W"], "cam_back": ["S"], "cam_left": ["A"], "cam_right": ["D"], "cam_track": ["T"],
+    "car_forward": ["UP"], "car_back": ["DOWN"], "car_left": ["LEFT"], "car_right": ["RIGHT"],
+    "car_up": ["R"], "car_down": ["F"], "car_roll_left": ["Q"], "car_roll_right": ["E"],
+    "fire": ["MOUSE_LEFT", "SPACE"], "drop": ["G"], "rain": ["H"],
+}
+
+
 def main():
     app = App("katsu missile")
+    app.input.bind(KEYMAP)
     world = World()
 
     from katsu.assets import load_obj

@@ -2,6 +2,10 @@
 
 미사일 데모에서는 키 처리가 Car.on_key_press, Camera.on_key_press, Controller,
 전역 @window.event 네 곳에 흩어져 있었다. 이제 키를 읽는 곳은 systems 하나다.
+
+2022-05-14: systems는 키 이름을 모른다. '의도(action)' 이름만 안다.
+    inp.bind({"fire": ["MOUSE_LEFT", "SPACE"], "forward": ["W"], ...})   # 데모의 키맵 한 곳
+    inp.held("forward"), inp.hit("fire"), inp.axis("back", "forward")
 """
 import glfw
 
@@ -15,6 +19,21 @@ class Input:
         self.mouse_dx = 0.0
         self.mouse_dy = 0.0
         self._last = None
+        self.bindings = {}      # action -> [키 이름]
+
+    # --- 의도(action)
+    def bind(self, table):
+        for action, keys in table.items():
+            self.bindings[action] = list(keys)
+
+    def held(self, action):
+        return any(k in self.down for k in self.bindings.get(action, ()))
+
+    def hit(self, action):
+        return any(k in self.pressed for k in self.bindings.get(action, ()))
+
+    def axis(self, negative, positive):
+        return float(self.held(positive)) - float(self.held(negative))
 
     # --- 콜백: 기록만 한다
     def attach(self, win, capture_mouse=True):

@@ -14,15 +14,15 @@ RNG = np.random.default_rng(327)   # 재현 가능한 스크린샷을 위해 고
 
 def control_camera(world, inp, dt):
     cam = world.camera
-    fwd = ("W" in inp.down) - ("S" in inp.down)
-    side = ("D" in inp.down) - ("A" in inp.down)
+    fwd = inp.axis("cam_back", "cam_forward")
+    side = inp.axis("cam_left", "cam_right")
     right = normalize(np.cross(cam.front, cam.up))
     cam.pos += (cam.front * fwd + right * side).astype(F32) * SPEED * dt
     if inp.mouse_dx or inp.mouse_dy:
         cam.yaw += inp.mouse_dx * 0.1
         cam.pitch = float(np.clip(cam.pitch - inp.mouse_dy * 0.1, -89.0, 89.0))
         cam.track = None
-    if "T" in inp.pressed:
+    if inp.hit("cam_track"):
         cam.track = None if cam.track is not None else world.names.get("car")
     if cam.track is not None:
         cam.front = normalize(world.bodies.pos[cam.track] - cam.pos)
@@ -35,24 +35,24 @@ def control_car(world, inp, dt):
     if i is None:
         return
     b = world.bodies
-    fwd = ("UP" in inp.down) - ("DOWN" in inp.down)
-    side = ("RIGHT" in inp.down) - ("LEFT" in inp.down)
-    lift = ("R" in inp.down) - ("F" in inp.down)
+    fwd = inp.axis("car_back", "car_forward")
+    side = inp.axis("car_left", "car_right")
+    lift = inp.axis("car_down", "car_up")
     b.vel[i] = np.array((fwd, lift, side), F32) * SPEED
-    b.angvel[i] = (np.radians(250.0) * (("E" in inp.down) - ("Q" in inp.down)), 0.0, 0.0)
+    b.angvel[i] = (np.radians(250.0) * inp.axis("car_roll_left", "car_roll_right"), 0.0, 0.0)
 
 
 def weapons(world, inp, dt, shell_mesh, bomb_mesh):
     cam = world.camera
-    if "MOUSE_LEFT" in inp.pressed:
+    if inp.hit("fire"):
         world.spawn(1, pos=cam.pos, vel=cam.front * 50.0, mesh=shell_mesh)
-    if "H" in inp.down:   # 비: 스텝마다 200발. 배열이 버티는지 보려고 넣은 키
+    if inp.held("rain"):   # 비: 스텝마다 200발. 배열이 버티는지 보려고 넣은 키
         n = 200
         rng = RNG
         d = cam.front + rng.normal(0, 0.15, (n, 3)).astype(F32)
         world.spawn(n, pos=cam.pos, vel=d * 40.0, mesh=shell_mesh, gravity=True,
                     angvel=rng.normal(0, 4, (n, 3)).astype(F32))
-    if "G" in inp.pressed and "plane" in world.names:
+    if inp.hit("drop") and "plane" in world.names:
         p = world.names["plane"]
         b = world.bodies
         world.spawn(1, pos=b.pos[p], vel=b.vel[p], mesh=bomb_mesh, gravity=True)
