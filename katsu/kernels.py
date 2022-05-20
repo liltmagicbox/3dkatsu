@@ -97,3 +97,38 @@ def model_trs_gather(m, order, pos, quat, scale, out):
         o[2, 2] = (1 - 2 * (x * x + y * y)) * s
         o[2, 3] = pos[i, 2]
         o[3, 0], o[3, 1], o[3, 2], o[3, 3] = 0.0, 0.0, 0.0, 1.0
+
+
+@nb.njit(**JIT)
+def group_by_mesh(n, mesh, k, order, counts, starts):
+    """계수 정렬(counting sort). np.argsort(kind='stable')와 같은 순서를 O(n)으로.
+    메쉬 종류 k는 작고 개체 n은 크다. 비교 정렬을 할 이유가 없다."""
+    for j in range(k):
+        counts[j] = 0
+    for i in range(n):
+        counts[mesh[i]] += 1
+    acc = 0
+    for j in range(k):
+        starts[j] = acc
+        acc += counts[j]
+    cursor = starts.copy()
+    for i in range(n):
+        m = mesh[i]
+        order[cursor[m]] = i
+        cursor[m] += 1
+
+
+def warmup():
+    """모든 커널을 작은 배열로 한 번씩 불러 컴파일(또는 캐시 로드)을 시작 시점으로 당긴다.
+    안 하면 첫 프레임이 100ms 넘게 멈춘다."""
+    f3 = np.zeros((2, 3), np.float32)
+    q = np.zeros((2, 4), np.float32)
+    q[:, 0] = 1
+    s = np.ones(2, np.float32)
+    m = np.zeros((2, 4, 4), np.float32)
+    integrate(2, f3.copy(), f3.copy(), np.zeros(2, np.bool_), 9.8, 0.01)
+    spin(2, q.copy(), f3 + 1, 0.01)
+    model_trs(2, f3, q, s, m)
+    model_trs_gather(2, np.arange(2, dtype=np.int64), f3, q, s, m)
+    group_by_mesh(2, np.zeros(2, np.int32), 1, np.zeros(2, np.int64), np.zeros(1, np.uint32),
+                  np.zeros(1, np.uint32))
