@@ -35,7 +35,7 @@ def parse_args(argv=None):
 class App:
     DT = 1.0 / 60.0
 
-    def __init__(self, title="katsu", argv=None, gl_version=(4, 5)):
+    def __init__(self, title="katsu", argv=None, gl_version=(4, 5), capture_mouse=True):
         self.args = parse_args(argv)
         w, h = map(int, self.args.size.split("x"))
         if not glfw.init():
@@ -55,7 +55,7 @@ class App:
         glfw.make_context_current(self.win)
         glfw.swap_interval(0 if self.args.hidden else 1)
         self.input = Input()
-        self.input.attach(self.win, capture_mouse=not self.args.hidden)
+        self.input.attach(self.win, capture_mouse=capture_mouse and not self.args.hidden)
         gl.glEnable(gl.GL_DEPTH_TEST)
         gl.glEnable(gl.GL_MULTISAMPLE)
         self.frame = 0
@@ -95,6 +95,7 @@ class App:
             w, h = self.size
             gl.glViewport(0, 0, w, h)
             render()
+            self.input.end_frame()
             t2 = time.perf_counter()
             if steps:
                 self.prof.add("update (합계)", (t1 - t0) * 1000)

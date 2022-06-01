@@ -20,7 +20,9 @@ from katsu.app import App  # noqa: E402
 from katsu.gfx import Program  # noqa: E402
 from katsu.mathx import normalize  # noqa: E402
 from katsu.profiler import run_systems  # noqa: E402
+from katsu.overlay import Overlay  # noqa: E402
 from katsu.render import GeometryAtlas, MDIRenderer  # noqa: E402
+from katsu.ui import UI  # noqa: E402
 from katsu.world import World  # noqa: E402
 
 VS = """#version 450 core
@@ -76,7 +78,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--n", type=int, default=100_000)
     a, _ = p.parse_known_args()
-    app = App("katsu v0.1 cubes")
+    app = App("katsu v0.1 cubes", capture_mouse=False)
     rng = np.random.default_rng(505)
     world = World(capacity=a.n)
     axes = rng.normal(0, 1, (a.n, 3)).astype(np.float32)
@@ -89,10 +91,15 @@ def main():
     cam = world.camera
     cam.far = 600.0
     t_prep, t_wait = [], []
+    ov = Overlay()
+    ui = UI(ov, app.input)
+    knobs = {"spin": 1.0, "orbit": 1.0, "paused": False}
 
     def spin(dt):
+        if knobs["paused"]:
+            return
         b = world.bodies
-        K.spin(b.n, b.raw("quat"), b.raw("angvel"), dt)
+        K.spin(b.n, b.raw("quat"), b.raw("angvel"), dt * knobs["spin"])
 
     SYSTEMS = [("spin", spin)]
 
@@ -101,7 +108,10 @@ def main():
 
     def render():
         w, h = app.size
-        ang = 0.6 + app.time * 0.05
+        knobs.setdefault("ang", 0.6)
+        if not knobs["paused"]:
+            knobs["ang"] += 0.05 / 60 * knobs["orbit"]
+        ang = knobs["ang"]
         cam.pos[:] = (190 * np.cos(ang), 95, 190 * np.sin(ang))
         cam.front = normalize(-cam.pos + np.array((0, -10, 0), np.float32))
         t = time.perf_counter()
@@ -111,9 +121,35 @@ def main():
         t_wait.append(renderer.wait_ms)
         with app.prof("draw (GL 호출)"):
             renderer.draw(cam, w / h)
+        with app.prof("overlay + ui"):
+            draw_ui(w, h)
+
+    def draw_ui(w, h):
+        p = app.prof
+        eng = p.median("spin") + p.median("prepare")
+        ui.panel(16, 16, 380, 168)
+        ov.text(28, 26, "katsu v0.1  cubes %d  draw 1" % world.bodies.n, (1, 0.8, 0.9, 1))
+        ov.text(28, 48, "update %.2f ms   prepare %.2f ms" % (p.median("spin"), p.median("prepare")))
+        ov.text(28, 68, "engine CPU %.2f ms / 16.7 budget" % eng)
+        knobs["spin"] = ui.slider("spin", 28, 96, 200, knobs["spin"], 0.0, 4.0, "spin x%.2f")
+        knobs["orbit"] = ui.slider("orbit", 28, 126, 200, knobs["orbit"], 0.0, 8.0, "orbit x%.1f")
+        if ui.button("pause", 28, 156 - 2, 120, 22, "RESUME" if knobs["paused"] else "PAUSE"):
+            knobs["paused"] = not knobs["paused"]
+        ov.flush(w, h)
+
+    def autoplay(frame, inp):
+        if frame == 20:
+            inp.set_mouse(28 + 50, 106)
+            inp.press("MOUSE_LEFT")
+        if 20 < frame < 40:
+            inp.set_mouse(28 + 50 + (frame - 20) * 4, 106)
+        if frame == 40:
+            inp.release("MOUSE_LEFT")
+        if frame >= 41:
+            inp.set_mouse(80, 160)   # PAUSE 버튼 위에 올려 둔다(hover 색)
 
     t0 = time.perf_counter()
-    app.run(update, render)
+    app.run(update, render, autoplay)
     wall = time.perf_counter() - t0
     if app.frame:
         med = lambda xs: sorted(xs)[len(xs) // 2]  # noqa: E731

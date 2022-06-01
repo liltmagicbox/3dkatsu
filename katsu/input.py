@@ -18,6 +18,9 @@ class Input:
         self.pressed = set()    # 이번 갱신 스텝에 새로 눌린 키
         self.mouse_dx = 0.0
         self.mouse_dy = 0.0
+        self.mouse_x = 0.0      # 창 안의 커서 위치(픽셀). GUI용
+        self.mouse_y = 0.0
+        self.frame_pressed = set()   # 지난 render 이후 새로 눌린 키(GUI는 render에서 돈다)
         self._last = None
         self.bindings = {}      # action -> [키 이름]
 
@@ -61,6 +64,7 @@ class Input:
         (self.press if action == glfw.PRESS else self.release)(name)
 
     def _on_cursor(self, win, x, y):
+        self.mouse_x, self.mouse_y = x, y
         if self._last is not None:
             self.mouse_dx += x - self._last[0]
             self.mouse_dy += y - self._last[1]
@@ -70,10 +74,14 @@ class Input:
     def press(self, name):
         if name not in self.down:
             self.pressed.add(name)
+            self.frame_pressed.add(name)
         self.down.add(name)
 
     def release(self, name):
         self.down.discard(name)
+
+    def set_mouse(self, x, y):
+        self.mouse_x, self.mouse_y = x, y
 
     def move_mouse(self, dx, dy):
         self.mouse_dx += dx
@@ -82,3 +90,6 @@ class Input:
     def end_step(self):
         self.pressed.clear()
         self.mouse_dx = self.mouse_dy = 0.0
+
+    def end_frame(self):
+        self.frame_pressed.clear()
