@@ -139,3 +139,8 @@
 - **막힌 것:** 입력의 `pressed`는 갱신 스텝마다 지워지는데 GUI는 render에서 돈다. 클릭이 GUI까지 안 왔다. `frame_pressed`(지난 render 이후 눌린 것)를 따로 둠.
 - **측정:** overlay + ui 0.53ms/프레임(글자 약 150개 + 사각형 10개, draw 1회).
 - **읽은 것:** 케이시 뮤라토리의 2005년 영상 "Immediate-Mode Graphical User Interfaces". 위젯을 '객체'가 아니라 '함수 호출'로. 이 엔진의 world/systems와 같은 생각이다. 데이터는 배열에, 동작은 함수에.
+
+## 2022-06-12 (일)
+- **쉰다.** 기말 + 여름 초입. 2주 정도 손을 뗀다.
+- **돌아오면 할 첫 한 걸음:** `smd.skin_mats`가 이미 [프레임, 뼈, 4, 4]를 한 번에 만든다. 이걸 SSBO에 통째로 올리고 셰이더에서 스키닝. 개체마다 넘길 것은 (위상, 속도, 색) vec4 하나.
+- **돌아오면 읽을 것:** GPU Gems 3, 2장 "Animated Crowd Rendering".
