@@ -11,21 +11,31 @@ from OpenGL import GL as gl
 from . import kernels as K
 from .mathx import F32, mlookat, mperspective
 
+
 class GeometryAtlas:
     """여러 메쉬를 VBO/EBO 하나에 이어 붙인다. 메쉬마다 (firstIndex, count, baseVertex)."""
 
-    def __init__(self, parts):
-        """parts: [(vertices[N,8], indices[M])] → 같은 순서의 mesh id 0..k-1"""
-        verts, idx, self.ranges = [], [], []
+    def __init__(self, parts, skinned=False):
+        """parts: [(vertices[N,8], indices[M])] 또는 skinned면 [(vertices, indices, bones, weights)]
+        → 같은 순서의 mesh id 0..k-1"""
+        verts, idx, bones, weights, self.ranges = [], [], [], [], []
         vbase = ibase = 0
-        for v, i in parts:
+        for part in parts:
+            v, i = part[0], part[1]
             verts.append(np.asarray(v, F32))
             idx.append(np.asarray(i, np.uint32))
+            if skinned:
+                bones.append(np.asarray(part[2], np.int32))
+                weights.append(np.asarray(part[3], F32))
             self.ranges.append((ibase, len(i), vbase))
             vbase += len(v)
             ibase += len(i)
-        from .gfx import Mesh
-        self.mesh = Mesh(np.concatenate(verts), np.concatenate(idx))
+        from .gfx import Mesh, SkinnedMesh
+        if skinned:
+            self.mesh = SkinnedMesh(np.concatenate(verts), np.concatenate(bones), np.concatenate(weights),
+                                    np.concatenate(idx))
+        else:
+            self.mesh = Mesh(np.concatenate(verts), np.concatenate(idx))
         self.ranges = np.array(self.ranges, np.uint32)   # [k, 3]
 
 
@@ -90,9 +100,15 @@ class MDIRenderer:
     한 프레임의 링 구간 = [행렬 N×64B][draw 정보 K×16B][명령 K×20B]. 전부 numpy/numba가 직접 쓴다.
     """
 
-    def __init__(self, prog, atlas, textures, layers, clear=(0.0, 0.24, 0.5, 1.0), capacity=1024):
-        """layers: mesh id -> (층0, 층1)"""
+    def __init__(self, prog, atlas, textures, layers, clear=(0.0, 0.24, 0.5, 1.0), capacity=1024,
+                 extras=(), before_draw=None):
+        """layers: mesh id -> (층0, 층1)
+        extras: [(풀 필드 이름, SSBO binding)] — 개체별 추가 데이터를 그리는 순서로 옮겨 SSBO로.
+        before_draw(prog): 정적 버퍼 바인드, uniform 설정 등 데모별 훅.
+        clear=None이면 화면을 지우지 않는다(다른 패스 위에 그릴 때)."""
         from .gpu import PersistentRing
+        self.extras = list(extras)
+        self.before_draw = before_draw
         self.prog = prog
         self.atlas = atlas
         self.textures = textures
@@ -110,7 +126,7 @@ class MDIRenderer:
         K.warmup()
 
     def _bytes(self, n):
-        return n * 64 + 256 + self.k * 16 + 256 + self.k * 20
+        return n * 64 + 256 + self.k * 16 + 256 + self.k * 20 + len(self.extras) * (n * 16 + 256)
 
     def prepare(self, world, prof=None):
         """CPU 쪽 일: 정렬, 행렬, 명령. 링 구간에 직접 쓴다."""
@@ -133,7 +149,17 @@ class MDIRenderer:
         with prof("  모델 행렬(numba)"):
             K.model_trs_gather(n, order, b.raw("pos"), b.raw("quat"), b.raw("scale"), models)
 
-        self.off_info = _align(n * 64, 256)
+        off = _align(n * 64, 256)
+        self.extra_views = []
+        for name, binding in self.extras:
+            src = b.raw(name)
+            src2 = src.reshape(len(src), -1)
+            dst = ring.view(src.dtype, (n, src2.shape[1]), off)
+            with prof("  인스턴스 데이터"):
+                K.gather_rows(n, order, src2, dst)
+            self.extra_views.append((binding, off, dst.nbytes))
+            off = _align(off + dst.nbytes, 256)
+        self.off_info = off
         self.off_cmd = _align(self.off_info + self.k * 16, 256)
         info = ring.view(np.int32, (self.k, 4), self.off_info)
         info[:] = self.layers
@@ -147,15 +173,21 @@ class MDIRenderer:
 
     def draw(self, cam, aspect):
         ring = self.ring
-        gl.glClearColor(*self.clear)
-        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
+        if self.clear is not None:
+            gl.glClearColor(*self.clear)
+            gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
         prog = self.prog
         prog.use()
         prog.mat4("Projection", mperspective(cam.fov, aspect, cam.near, cam.far))
         prog.mat4("View", mlookat(cam.pos, cam.pos + cam.front, cam.up))
-        self.textures.bind(0)
+        if self.textures is not None:
+            self.textures.bind(0)
         ring.bind_ssbo(0, self.n * 64)
         ring.bind_ssbo(1, self.k * 16, self.off_info)
+        for binding, off, nbytes in self.extra_views:
+            ring.bind_ssbo(binding, nbytes, off)
+        if self.before_draw is not None:
+            self.before_draw(prog)
         gl.glBindBuffer(gl.GL_DRAW_INDIRECT_BUFFER, ring.buf)
         gl.glBindVertexArray(self.atlas.mesh.vao)
         gl.glMultiDrawElementsIndirect(gl.GL_TRIANGLES, gl.GL_UNSIGNED_INT,

@@ -10,9 +10,11 @@ from .pool import Pool
 F32 = np.float32
 
 
-def body_pool(capacity=1024):
+def body_pool(capacity=1024, **extra):
+    """extra: 데모마다 붙이는 필드. 예) anim=(np.float32, (4,), 0.0)"""
     return Pool(
         capacity,
+        **extra,
         pos=(F32, (3,), 0.0),
         vel=(F32, (3,), 0.0),
         quat=(F32, (4,), (1.0, 0.0, 0.0, 0.0)),
@@ -42,8 +44,8 @@ class Camera:
 class World:
     GRAVITY = 9.8
 
-    def __init__(self, capacity=1024):
-        self.bodies = body_pool(capacity)
+    def __init__(self, capacity=1024, **extra_fields):
+        self.bodies = body_pool(capacity, **extra_fields)
         self.camera = Camera()
         self.names = {}
 

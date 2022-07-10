@@ -96,6 +96,37 @@ class Mesh:
         gl.glDrawElements(gl.GL_TRIANGLES, self.count, gl.GL_UNSIGNED_INT, None)
 
 
+SKINNED = np.dtype([("pos", np.float32, 3), ("uv", np.float32, 2), ("nrm", np.float32, 3),
+                    ("bones", np.int32, 4), ("weights", np.float32, 4)])   # 64바이트
+
+
+class SkinnedMesh:
+    """뼈 번호(location 3, 정수)와 가중치(location 4)가 붙은 메쉬. 스키닝은 셰이더가 한다."""
+
+    def __init__(self, vertices, bones, weights, indices):
+        data = np.zeros(len(vertices), SKINNED)
+        data["pos"], data["uv"], data["nrm"] = vertices[:, 0:3], vertices[:, 3:5], vertices[:, 5:8]
+        data["bones"], data["weights"] = bones, weights
+        indices = np.ascontiguousarray(indices, np.uint32)
+        self.count = indices.size
+        self.vao = gl.glGenVertexArrays(1)
+        gl.glBindVertexArray(self.vao)
+        self.vbo = gl.glGenBuffers(1)
+        gl.glBindBuffer(gl.GL_ARRAY_BUFFER, self.vbo)
+        gl.glBufferData(gl.GL_ARRAY_BUFFER, data.nbytes, data, gl.GL_STATIC_DRAW)
+        self.ebo = gl.glGenBuffers(1)
+        gl.glBindBuffer(gl.GL_ELEMENT_ARRAY_BUFFER, self.ebo)
+        gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, gl.GL_STATIC_DRAW)
+        st = SKINNED.itemsize
+        for loc, size, name in ((0, 3, "pos"), (1, 2, "uv"), (2, 3, "nrm"), (4, 4, "weights")):
+            gl.glEnableVertexAttribArray(loc)
+            gl.glVertexAttribPointer(loc, size, gl.GL_FLOAT, gl.GL_FALSE, st,
+                                     ctypes.c_void_p(SKINNED.fields[name][1]))
+        gl.glEnableVertexAttribArray(3)
+        gl.glVertexAttribIPointer(3, 4, gl.GL_INT, st, ctypes.c_void_p(SKINNED.fields["bones"][1]))
+        gl.glBindVertexArray(0)
+
+
 class Texture:
     def __init__(self, image, nearest=False):
         if isinstance(image, str):

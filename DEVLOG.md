@@ -144,3 +144,11 @@
 - **쉰다.** 기말 + 여름 초입. 2주 정도 손을 뗀다.
 - **돌아오면 할 첫 한 걸음:** `smd.skin_mats`가 이미 [프레임, 뼈, 4, 4]를 한 번에 만든다. 이걸 SSBO에 통째로 올리고 셰이더에서 스키닝. 개체마다 넘길 것은 (위상, 속도, 색) vec4 하나.
 - **돌아오면 읽을 것:** GPU Gems 3, 2장 "Animated Crowd Rendering".
+
+## 2022-07-03 (일)
+- **돌아왔다.** 6월 12일의 쪽지대로 시작. GPU Gems 3 2장을 읽었다. 애니메이션을 텍스처에 굽고 인스턴스마다 다른 프레임을 읽게 한다. 텍스처 대신 SSBO를 쓰면 더 간단하다(행렬을 그대로 `row_major mat4[]`로).
+
+## 2022-07-10 (일)
+- **한 것:** 엔진 쪽 준비. `gfx.SkinnedMesh`(뼈 번호는 `glVertexAttribIPointer`로 정수 그대로), `render.MDIRenderer`에 `extras`(풀 필드를 그리는 순서로 옮겨 SSBO로)와 `before_draw` 훅, `clear=None`. `kernels.gather_rows`. World에 데모별 필드(`World(anim=(np.float32, (4,), 0.0))`).
+- **막힌 것:** GLSL의 `mix`는 행렬을 받지 않는다. `a * (1 - t) + b * t`로.
+- **다음 한 걸음:** 대형(대열)을 짜고 1,000명.

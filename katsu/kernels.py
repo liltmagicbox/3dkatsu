@@ -132,3 +132,14 @@ def warmup():
     model_trs_gather(2, np.arange(2, dtype=np.int64), f3, q, s, m)
     group_by_mesh(2, np.zeros(2, np.int32), 1, np.zeros(2, np.int64), np.zeros(1, np.uint32),
                   np.zeros(1, np.uint32))
+    gather_rows(2, np.arange(2, dtype=np.int64), q, q.copy())
+
+
+@nb.njit(parallel=True, **JIT)
+def gather_rows(m, order, src, dst):
+    """dst[k] = src[order[k]]. 인스턴스 데이터(애니메이션 위상, 색 …)를 그리는 순서로 옮긴다."""
+    c = src.shape[1]
+    for k in nb.prange(m):
+        i = order[k]
+        for j in range(c):
+            dst[k, j] = src[i, j]
