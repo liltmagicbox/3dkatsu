@@ -92,7 +92,7 @@ void main() {
     vec3 c = vec3(0.07, 0.05, 0.11) * ambient
            + line * vec3(0.55, 0.15, 0.4) * (0.6 + 0.4 * pulse)
            + edge * vec3(1.0, 0.4, 0.75) * (1.0 + pulse)
-           + spots(v_wp, vec3(0, 1, 0)) * vec3(0.35);
+           + spots(v_wp, vec3(0, 1, 0)) * vec3(0.8);
     color = vec4(c, 1);
 }"""
 
