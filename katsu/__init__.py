@@ -7,4 +7,4 @@ OpenGL.ERROR_CHECKING = False   # 호출마다 glGetError를 부르지 않는다
 OpenGL.ERROR_LOGGING = False
 OpenGL.ERROR_ON_COPY = True     # numpy 배열이 몰래 복사되면 예외로 알려 달라
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
